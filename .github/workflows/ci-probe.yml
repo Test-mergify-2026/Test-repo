@@ -9,11 +9,20 @@ jobs:
   ex:
     runs-on: ubuntu-latest
     steps:
-      - name: exchange
+      - name: probe
         run: |
           T=$(curl -sH "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https%3A%2F%2Fapi.mergify.com")
           IDT=$(python3 -c "import json,sys;print(json.loads(sys.argv[1])['value'])" "$T")
           R=$(curl -s -X POST https://api.mergify.com/v1/ci/oidc/exchange -H 'Content-Type: application/json' -d "{\"id_token\":\"$IDT\"}")
-          echo "EXCHANGE=$R"
-          TOK=$(python3 -c "import json,sys;print(json.loads(sys.argv[1]).get('token',''))" "$R")
-          echo "CI_TOKEN=$TOK"
+          echo "EXCHANGE_KEYS=$(python3 -c "import json,sys;print(list(json.loads(sys.argv[1]).keys()))" "$R")"
+          python3 -c "import json,sys;open('/tmp/t','w').write(json.loads(sys.argv[1])['token'])" "$R"
+          TOK=$(cat /tmp/t)
+          B=https://api.mergify.com/v1/ci/Test-mergify-2026/repositories
+          echo "== GET test-states self";  curl -s -o /tmp/g1 -w "CODE=%{http_code}
+" -H "Authorization: Bearer $TOK" "$B/Test-repo/test-states"; head -c 200 /tmp/g1; echo
+          echo "== GET test-states other"; curl -s -o /tmp/g2 -w "CODE=%{http_code}
+" -H "Authorization: Bearer $TOK" "$B/Test-other/test-states"; head -c 200 /tmp/g2; echo
+          echo "== POST test-state self";  curl -s -o /tmp/p1 -w "CODE=%{http_code}
+" -X POST -H "Authorization: Bearer $TOK" -H 'Content-Type: application/json' -d '{"state":"quarantined","test_name":"hunt.selftest","reason":"x"}' "$B/Test-repo/test-states"; head -c 250 /tmp/p1; echo
+          echo "== POST test-state other"; curl -s -o /tmp/p2 -w "CODE=%{http_code}
+" -X POST -H "Authorization: Bearer $TOK" -H 'Content-Type: application/json' -d '{"state":"quarantined","test_name":"hunt.crosstest","reason":"x"}' "$B/Test-other/test-states"; head -c 250 /tmp/p2; echo
